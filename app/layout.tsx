@@ -11,8 +11,8 @@ export const metadata: Metadata = {
   title: { default: "ken's-world", template: "%s | ken's-world" },
   description: "Thoughts, ideas, projects and stories from ken's-world.",
   verification: {
-  google: "<meta name="google-site-verification" content="N7xGc3on8BmI7s6tAGAT4SzB5FhONAcwaoJqTjXidBA" />",
-},
+    google: "N7xGc3on8BmI7s6tAGAT4SzB5FhONAcwaoJqTjXidBA",
+  },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
