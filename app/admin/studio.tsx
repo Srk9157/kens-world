@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { browserDb } from '@/lib/supabase-browser';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
@@ -77,6 +77,65 @@ export default function Studio({
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  // V6.3 DRAFT RECOVERY: only saved in this browser; never auto-published.
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const [livePreview, setLivePreview] = useState(true);
+  const [draftStatus, setDraftStatus] = useState('');
+
+  useEffect(() => {
+    if (editing === null) return;
+    const key = `kens-world-draft-v63:${editing}`;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(key, JSON.stringify({ version: 1, form, savedAt: Date.now() }));
+        setDraftStatus('Autosaved in this browser');
+      } catch {
+        setDraftStatus('Browser autosave unavailable — use Save draft');
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [editing, form]);
+
+  function resetLocalDraft(id: string) {
+    try { window.localStorage.removeItem(`kens-world-draft-v63:${id}`); } catch { /* Storage may be disabled. */ }
+  }
+
+  function recoverLocalDraft(id: string, original: typeof blank): typeof blank {
+    try {
+      const raw = window.localStorage.getItem(`kens-world-draft-v63:${id}`);
+      if (!raw) return original;
+      const saved = JSON.parse(raw) as { form?: Partial<typeof blank>; savedAt?: number };
+      if (!saved.form || typeof saved.form !== 'object' || typeof saved.form.content !== 'string') return original;
+      const candidate = { ...original, ...saved.form };
+      const changed = JSON.stringify(candidate) !== JSON.stringify(original);
+      if (!changed) return original;
+      const when = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : 'an earlier session';
+      if (window.confirm(`A browser-only draft from ${when} was found. Restore it?\n\nCancel will keep the version currently saved to the website.`)) {
+        setDraftStatus('Recovered local draft — click Save draft to store it online');
+        return candidate;
+      }
+      resetLocalDraft(id);
+    } catch { /* Invalid draft cannot break the editor. */ }
+    return original;
+  }
+
+  function applyFormat(before: string, after = '', fallback = 'Your text') {
+    const el = editorRef.current;
+    if (!el) {
+      setForm(old => ({ ...old, content: `${old.content}\n${before}${fallback}${after}\n` }));
+      return;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = form.content.slice(start, end) || fallback;
+    const next = form.content.slice(0, start) + before + selected + after + form.content.slice(end);
+    field('content', next);
+    window.setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    }, 0);
+  }
+
 
   function choosePanel(next: Panel) {
     setPanel(next);
@@ -85,23 +144,24 @@ export default function Studio({
   }
 
   function edit(post?: Post) {
-    setEditing(post?.id || 'new');
+    const id = post?.id || 'new';
+    const original = post
+      ? {
+          title: post.title,
+          slug: post.slug,
+          excerpt: post.excerpt,
+          content: post.content,
+          category: post.category,
+          tags: (post.tags ?? []).join(', '),
+          featured: Boolean(post.featured),
+          cover_url: post.cover_url || '',
+          published: post.published,
+        }
+      : { ...blank };
+    setEditing(id);
     setPanel('articles');
-    setForm(
-      post
-        ? {
-            title: post.title,
-            slug: post.slug,
-            excerpt: post.excerpt,
-            content: post.content,
-            category: post.category,
-            tags: (post.tags ?? []).join(', '),
-            featured: Boolean(post.featured),
-            cover_url: post.cover_url || '',
-            published: post.published,
-          }
-        : { ...blank }
-    );
+    setDraftStatus('');
+    setForm(recoverLocalDraft(id, original));
     setMessage('');
     setPreview(false);
   }
@@ -148,6 +208,7 @@ export default function Studio({
       setMessage(result.error.message);
       return;
     }
+    resetLocalDraft(editing!);
     setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);
     setEditing(null);
     router.refresh();
@@ -303,7 +364,7 @@ export default function Studio({
   }
 
   function insertMarkdown(before: string, after = '') {
-    setForm((old) => ({ ...old, content: `${old.content}\n${before}Your text${after}\n` }));
+    applyFormat(before, after);
   }
 
   async function remove(post: Post) {
@@ -485,6 +546,7 @@ export default function Studio({
             </div>
           </div>
           {message && <p role="alert" className="error">{message}</p>}
+           <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>
           {preview ? (
             <article className="prose">
               <h1>{form.title}</h1>
@@ -512,6 +574,11 @@ export default function Studio({
                 <button type="button" className="secondary" onClick={() => insertMarkdown('**', '**')}>+ Bold</button>
                 <button type="button" className="secondary" onClick={() => insertMarkdown('> ')}>+ Quote</button>
                 <button type="button" className="secondary" onClick={() => insertMarkdown('- ')}>+ List</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('*','*')}>+ Italic</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('[','](https://example.com)','Link text')}>+ Link</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('`','`','code')}>+ Code</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('- [ ] ','','Task')}>+ Checklist</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('| Column 1 | Column 2 |\n| --- | --- |\n| Value 1 | Value 2 |\n','','')}>+ Table</button>
                 <label className="upload-control">
                   + Insert image
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) upload(file, true); event.target.value = ''; }} />
@@ -519,9 +586,17 @@ export default function Studio({
               </div>
               <label>
                 ARTICLE BODY <span className="muted">Markdown supported · # headings · **bold** · ![alt](image-url)</span>
-                <textarea className="body-editor" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\n\nStart writing your story...'} rows={20} />
+                <textarea ref={editorRef} className="body-editor" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\n\nStart writing your story...'} rows={20} />
               </label>
-              <p className="muted">Use “Insert image” to upload a photo into your article; move its Markdown line to the desired position.</p>
+              <p className="muted">Highlight some text before clicking a formatting button. Use “Insert image” to upload a photo into your article.</p>
+               <label className="live-preview-switch">
+                 <input type="checkbox" checked={livePreview} onChange={(event) => setLivePreview(event.target.checked)} />
+                 Live formatted preview
+               </label>
+               {livePreview && <section className="studio-live-preview" aria-label="Live article preview">
+                 <span className="eyebrow">LIVE PREVIEW</span>
+                 <div className="prose"><ReactMarkdown remarkPlugins={[remarkGfm]}>{form.content || '*Start writing to preview your article.*'}</ReactMarkdown></div>
+               </section>}
             </div>
           )}
         </div>

@@ -1,125 +1,143 @@
-"""ken's-world V6.1 content upgrade. Run in repository root on upgrade branch.
-Safe: makes .v6-backup copies before changing files, exits if expected markers changed.
-"""
 from pathlib import Path
-import sys
-root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path.cwd()
-files={p:root/p for p in ['app/admin/studio.tsx','lib/posts.ts','app/components/journal-search.tsx','app/globals.css']}
-missing=[k for k,v in files.items() if not v.is_file()]
-if missing:sys.exit('Missing files: '+', '.join(missing)+'\nRun from the local kens-world repository directory.')
-text={k:v.read_text(encoding='utf-8') for k,v in files.items()}
-if 'V6.1 CONTENT FILTERS' in text['app/globals.css']:
- sys.exit('Upgrade already applied; no changes made.')
-def replace(path,old,new):
- count=text[path].count(old)
- if count!=1:sys.exit(f'Unexpected version of {path}; expected exactly one occurrence, found {count}. No files changed.')
- text[path]=text[path].replace(old,new,1)
-p='app/admin/studio.tsx'
-replace(p, "  category: string;\n  cover_url: string | null;\n  published: boolean;", "  category: string;\n  tags: string[];\n  featured: boolean;\n  cover_url: string | null;\n  published: boolean;")
-replace(p, "  category: 'Ideas',\n  cover_url: '',", "  category: 'Ideas',\n  tags: '',\n  featured: false,\n  cover_url: '',")
-replace(p, "            category: post.category,\n            cover_url: post.cover_url || '',", "            category: post.category,\n            tags: (post.tags ?? []).join(', '),\n            featured: Boolean(post.featured),\n            cover_url: post.cover_url || '',")
-replace(p, "      ...form,\n      published: publish,", "      ...form,\n      tags: [...new Set(form.tags.split(',').map(tag => tag.trim()).filter(Boolean))].slice(0, 15),\n      featured: form.featured,\n      published: publish,")
-replace(p, "<label>CATEGORY<input value={form.category} onChange={(event) => field('category', event.target.value)} /></label>", """<label>CATEGORY<input value={form.category} onChange={(event) => field('category', event.target.value)} placeholder="e.g. Technology" /></label>
-              <label>TAGS (SEPARATE WITH COMMAS)<input value={form.tags} onChange={(event) => field('tags', event.target.value)} placeholder="e.g. Space, Rust, Research" /></label>
-              <label style={{display:'flex', alignItems:'center', gap:12, fontSize:12, letterSpacing:0}}>
-                <input type="checkbox" style={{width:18,height:18}} checked={form.featured} onChange={(event) => field('featured', event.target.checked)} />
-                Feature this article prominently on the homepage
-              </label>""")
-replace(p,"<span className=\"eyebrow\">{post.published ? '● PUBLISHED' : '○ DRAFT'} · {post.category}</span>","<span className=\"eyebrow\">{post.published ? '● PUBLISHED' : '○ DRAFT'} · {post.category}{post.featured ? ' · ★ FEATURED' : ''}</span>")
-text['lib/posts.ts']="""import { serverDb } from './supabase';
-export type Post = {
-  id: string; title: string; slug: string; excerpt: string; content: string;
-  cover_url: string | null; category: string; tags: string[]; featured: boolean;
-  published: boolean; created_at: string; updated_at: string;
-};
-export async function getPosts() {
-  const db = await serverDb();
-  const { data } = await db.from('posts').select('*').eq('published', true)
-    .order('created_at', { ascending: false });
-  return (data ?? []) as Post[];
-}
-"""
-text['app/components/journal-search.tsx']="""'use client';
-import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import type { Post } from '@/lib/posts';
+import sys, shutil
+repo=Path.cwd()
+studio=repo/'app/admin/studio.tsx'
+css=repo/'app/globals.css'
+if not studio.is_file() or not css.is_file() or not (repo/'package.json').is_file():
+    sys.exit('ERROR: Run this script in the ken\'s-world root folder beside package.json')
+s=studio.read_text(encoding='utf-8'); c=css.read_text(encoding='utf-8')
+if 'V6.3 DRAFT RECOVERY' in s or 'V6.3 EDITOR' in c:
+    sys.exit('Already installed or partially installed. No changes made.')
 
-type Props = { posts: Post[] };
-export default function JournalSearch({ posts }: Props) {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('All');
-  const [tag, setTag] = useState('All');
-  const categories = useMemo(() => ['All', ...Array.from(new Set(posts.map(p => p.category || 'Ideas'))).sort()], [posts]);
-  const tags = useMemo(() => ['All', ...Array.from(new Set(posts.flatMap(p => p.tags ?? []))).sort()], [posts]);
-  const terms = useMemo(() => query.toLocaleLowerCase().trim().split(/\\s+/).filter(Boolean), [query]);
-  const matches = useMemo(() => posts.filter(post => {
-    if (category !== 'All' && (post.category || 'Ideas') !== category) return false;
-    if (tag !== 'All' && !(post.tags ?? []).includes(tag)) return false;
-    const content = [post.title,post.excerpt,post.category,post.content,...(post.tags ?? [])]
-      .filter(Boolean).join(' ').toLocaleLowerCase();
-    return terms.every(term => content.includes(term));
-  }).sort((a,b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) ||
-     new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),[posts,category,tag,terms]);
-  const filtering = Boolean(terms.length || category !== 'All' || tag !== 'All');
-  return <>
-    <div className="journal-search">
-      <label htmlFor="journal-keyword" className="journal-search-label">SEARCH THE JOURNAL</label>
-      <div className="journal-search-controls">
-        <input id="journal-keyword" type="search" placeholder="Search titles, tags, or article text…"
-          value={query} onChange={event=>setQuery(event.target.value)} autoComplete="off" />
-        {filtering && <button type="button" className="secondary journal-search-clear"
-          onClick={()=>{setQuery('');setCategory('All');setTag('All');}}>Clear</button>}
-      </div>
-      <div className="journal-filters">
-        <label htmlFor="journal-category">CATEGORY
-          <select id="journal-category" value={category} onChange={event=>setCategory(event.target.value)}>
-            {categories.map(c=><option key={c} value={c}>{c === 'All' ? 'All categories' : c}</option>)}
-          </select>
-        </label>
-        <label htmlFor="journal-tag">TAG
-          <select id="journal-tag" value={tag} onChange={event=>setTag(event.target.value)}>
-            {tags.map(t=><option key={t} value={t}>{t === 'All' ? 'All tags' : t}</option>)}
-          </select>
-        </label>
-      </div>
-      <p className="muted journal-search-result" role="status" aria-live="polite">
-        {matches.length} {matches.length === 1 ? 'article' : 'articles'} {filtering ? 'matching your filters' : 'published'}
-      </p>
-    </div>
-    {matches.length ? <div className="posts">
-      {matches.map((post,index)=><Link
-        className={`post ${!filtering && (post.featured || (!posts.some(p=>p.featured) && index===0)) ? 'featured' : ''}`}
-        href={`/blog/${post.slug}`} key={post.id}>
-        <div className="post-image">{post.cover_url ? <img src={post.cover_url} alt="" loading="lazy" /> :
-          <div className="placeholder">KEN'S-WORLD <span>✳</span></div>}</div>
-        <div className="post-meta"><span>{post.category || 'ESSAY'} {post.featured ? '· ★ FEATURED' : ''}</span>
-          <span>{new Date(post.created_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</span></div>
-        <h3>{post.title}</h3><p>{post.excerpt}</p>
-        {(post.tags ?? []).length>0 && <div className="journal-tag-list">
-          {post.tags.map(t=><span key={t}>#{t}</span>)}
-        </div>}
-        <span className="read">READ ARTICLE ↗</span>
-      </Link>)}
-    </div> : <div className="empty" role="status"><span className="eyebrow">NO MATCHES</span>
-      <h3>No stories found.</h3><p>Try another search, category, or tag.</p>
-      <button type="button" className="secondary" onClick={()=>{setQuery('');setCategory('All');setTag('All');}}>Show all articles</button>
-    </div>}
-  </>;
-}
-"""
-text['app/globals.css'] += """
-/* V6.1 CONTENT FILTERS */
-.journal-filters{display:flex;gap:15px;flex-wrap:wrap;margin-top:18px}
-.journal-filters label{min-width:175px;margin:0;color:var(--muted);font-size:11px}
-.journal-filters select{display:block;width:100%;margin-top:8px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#171b25;color:var(--ink);font:inherit;font-size:13px}
-.journal-tag-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
-.journal-tag-list span{padding:5px 9px;border:1px solid var(--line);border-radius:12px;font-size:11px;color:var(--muted)}
-@media(max-width:700px){.journal-filters label{flex:1;min-width:125px}}
-"""
-# All validations completed; back up and write.
-for name,path in files.items():
- backup=path.with_name(path.name+'.v6-backup')
- if not backup.exists():backup.write_bytes(path.read_bytes())
- path.write_text(text[name],encoding='utf-8')
-print('SUCCESS: Updated 4 files. Backups saved as *.v6-backup alongside originals.')
-print('Review changes in GitHub Desktop, then commit on upgrade-v-6 (not main).')
+def replace_once(text, old, new, label):
+    count=text.count(old)
+    if count!=1: sys.exit(f'ERROR: Expected exactly one {label}; found {count}. No files changed. Branch may be different; do not force apply.')
+    return text.replace(old,new,1)
+
+s=replace_once(s,"import { useState } from 'react';", "import { useEffect, useRef, useState } from 'react';",'React import')
+s=replace_once(s,"  const [message, setMessage] = useState('');", """  const [message, setMessage] = useState('');
+  // V6.3 DRAFT RECOVERY: only saved in this browser; never auto-published.
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const [livePreview, setLivePreview] = useState(true);
+  const [draftStatus, setDraftStatus] = useState('');
+
+  useEffect(() => {
+    if (editing === null) return;
+    const key = `kens-world-draft-v63:${editing}`;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(key, JSON.stringify({ version: 1, form, savedAt: Date.now() }));
+        setDraftStatus('Autosaved in this browser');
+      } catch {
+        setDraftStatus('Browser autosave unavailable — use Save draft');
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [editing, form]);
+
+  function resetLocalDraft(id: string) {
+    try { window.localStorage.removeItem(`kens-world-draft-v63:${id}`); } catch { /* Storage may be disabled. */ }
+  }
+
+  function recoverLocalDraft(id: string, original: typeof blank): typeof blank {
+    try {
+      const raw = window.localStorage.getItem(`kens-world-draft-v63:${id}`);
+      if (!raw) return original;
+      const saved = JSON.parse(raw) as { form?: Partial<typeof blank>; savedAt?: number };
+      if (!saved.form || typeof saved.form !== 'object' || typeof saved.form.content !== 'string') return original;
+      const candidate = { ...original, ...saved.form };
+      const changed = JSON.stringify(candidate) !== JSON.stringify(original);
+      if (!changed) return original;
+      const when = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : 'an earlier session';
+      if (window.confirm(`A browser-only draft from ${when} was found. Restore it?\\n\\nCancel will keep the version currently saved to the website.`)) {
+        setDraftStatus('Recovered local draft — click Save draft to store it online');
+        return candidate;
+      }
+      resetLocalDraft(id);
+    } catch { /* Invalid draft cannot break the editor. */ }
+    return original;
+  }
+
+  function applyFormat(before: string, after = '', fallback = 'Your text') {
+    const el = editorRef.current;
+    if (!el) {
+      setForm(old => ({ ...old, content: `${old.content}\\n${before}${fallback}${after}\\n` }));
+      return;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = form.content.slice(start, end) || fallback;
+    const next = form.content.slice(0, start) + before + selected + after + form.content.slice(end);
+    field('content', next);
+    window.setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + selected.length);
+    }, 0);
+  }
+""",'message state')
+start=s.index('  function edit(post?: Post) {')
+end=s.index('\n  function field(',start)
+s=s[:start]+"""  function edit(post?: Post) {
+    const id = post?.id || 'new';
+    const original = post
+      ? {
+          title: post.title,
+          slug: post.slug,
+          excerpt: post.excerpt,
+          content: post.content,
+          category: post.category,
+          tags: (post.tags ?? []).join(', '),
+          featured: Boolean(post.featured),
+          cover_url: post.cover_url || '',
+          published: post.published,
+        }
+      : { ...blank };
+    setEditing(id);
+    setPanel('articles');
+    setDraftStatus('');
+    setForm(recoverLocalDraft(id, original));
+    setMessage('');
+    setPreview(false);
+  }
+"""+s[end:]
+s=replace_once(s,"    setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);\n    setEditing(null);", "    resetLocalDraft(editing!);\n    setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);\n    setEditing(null);",'save draft success')
+s=replace_once(s,"  function insertMarkdown(before: string, after = '') {\n    setForm((old) => ({ ...old, content: `${old.content}\\n${before}Your text${after}\\n` }));\n  }", "  function insertMarkdown(before: string, after = '') {\n    applyFormat(before, after);\n  }",'markdown helper')
+s=replace_once(s,'           {message && <p role="alert" className="error">{message}</p>}', '           {message && <p role="alert" className="error">{message}</p>}', 'message display') if False else s
+s=replace_once(s,'          {message && <p role="alert" className="error">{message}</p>}\n          {preview ? (', '          {message && <p role="alert" className="error">{message}</p>}\n           <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>\n          {preview ? (', 'editor status')
+s=replace_once(s,"                <button type=\"button\" className=\"secondary\" onClick={() => insertMarkdown('- ')}>+ List</button>", """                <button type="button" className="secondary" onClick={() => insertMarkdown('- ')}>+ List</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('*','*')}>+ Italic</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('[','](https://example.com)','Link text')}>+ Link</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('`','`','code')}>+ Code</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('- [ ] ','','Task')}>+ Checklist</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('| Column 1 | Column 2 |\\n| --- | --- |\\n| Value 1 | Value 2 |\\n','','')}>+ Table</button>""",'new format buttons')
+s=replace_once(s,"                <textarea className=\"body-editor\" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />", """                <textarea ref={editorRef} className="body-editor" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />""", 'editor textarea')
+s=replace_once(s,'              <p className="muted">Use “Insert image” to upload a photo into your article; move its Markdown line to the desired position.</p>', """              <p className="muted">Highlight some text before clicking a formatting button. Use “Insert image” to upload a photo into your article.</p>
+               <label className="live-preview-switch">
+                 <input type="checkbox" checked={livePreview} onChange={(event) => setLivePreview(event.target.checked)} />
+                 Live formatted preview
+               </label>
+               {livePreview && <section className="studio-live-preview" aria-label="Live article preview">
+                 <span className="eyebrow">LIVE PREVIEW</span>
+                 <div className="prose"><ReactMarkdown remarkPlugins={[remarkGfm]}>{form.content || '*Start writing to preview your article.*'}</ReactMarkdown></div>
+               </section>}""",'preview insertion')
+
+backup=studio.with_name('studio.tsx.v63-backup')
+shutil.copy2(studio,backup)
+studio.write_text(s,encoding='utf-8')
+addition='''
+/* V6.3 EDITOR - safe Markdown formatting and live preview */
+.draft-status{font-size:12px;color:var(--muted);padding:10px 0 14px}
+.editor-help{display:flex;flex-wrap:wrap;gap:8px}
+.editor-help button{font-size:12px}
+.live-preview-switch{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);letter-spacing:0;margin-top:28px}
+.live-preview-switch input{width:18px;height:18px;margin:0}
+.studio-live-preview{border:1px solid var(--line);border-radius:12px;padding:20px;margin:18px 0 35px;background:rgba(120,120,140,.05)}
+.studio-live-preview .prose{max-width:none;margin:15px 0 5px;padding:0;background:transparent}
+.studio-live-preview .prose h2{font-size:28px}
+.studio-live-preview .prose img{max-width:100%}
+.studio-live-preview .prose table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}
+.studio-live-preview .prose td,.studio-live-preview .prose th{border:1px solid var(--line);padding:8px 12px}
+'''
+shutil.copy2(css,css.with_name('globals.css.v63-backup'))
+css.write_text(c.rstrip()+ '\n'+addition,encoding='utf-8')
+print('Applied V6.3 editor enhancements successfully. Backups: studio.tsx.v63-backup and globals.css.v63-backup (do not commit backups).')
