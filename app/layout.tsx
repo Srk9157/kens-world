@@ -5,6 +5,7 @@ import { serverDb } from '@/lib/supabase';
 import { normalizeSocialItems, type SocialItem } from '@/lib/socials';
 import { SocialIcon } from '@/app/components/social-icon';
 import { Analytics } from '@vercel/analytics/next';
+import ThemeToggle from '@/app/components/theme-toggle';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -34,7 +35,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/#about">About</Link>
             <Link href="/#connect">Connect</Link>
             <Link href="/admin" className="adminlink">Studio ↗</Link>
-          </nav>
+            <ThemeToggle />
+</nav>
         </header>
         {children}
         <footer id="connect">
