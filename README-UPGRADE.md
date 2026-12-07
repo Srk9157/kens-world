@@ -46,7 +46,7 @@ Go to Vercel > ken's-world > Deployments. Check that the newest deployment corre
 - **Search not visible:** Make sure `app/page.tsx` and `app/components/journal-search.tsx` were uploaded and your newest Vercel deployment is Ready.
 - **Vercel build fails:** Read the first red error in Build Logs and check for accidentally copied incomplete files.
 
-## How it works
+## How it works  
 
 - Search runs in your reader's browser against the **published articles** already fetched by the homepage. It checks article title, category, excerpt and body text. Drafts are not included. For a very large archive, a future database-backed search would be preferable.
 - Journal and About text are stored in the existing `site_settings.site_content` JSON column. Existing Row Level Security (RLS) only allows your authorized admin user to edit it.
