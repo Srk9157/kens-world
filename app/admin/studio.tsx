@@ -366,6 +366,7 @@ export default function Studio({
               <button type="button" className="secondary" aria-current={panel === 'articles' ? 'page' : undefined} onClick={() => choosePanel('articles')}>Articles</button>
               <button type="button" className="secondary" aria-current={panel === 'pages' ? 'page' : undefined} onClick={() => choosePanel('pages')}>✎ Journal &amp; About</button>
               <button type="button" className="secondary" aria-current={panel === 'socials' ? 'page' : undefined} onClick={() => choosePanel('socials')}>⚙ Social links</button>
+              <a href="/admin/messages" className="button">Contact Inbox ↗</a>
               <a href="/admin/projects" className="button">
   Projects Studio ↗
 </a>

@@ -34,6 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 <nav>
   <Link href="/">Journal</Link>
   <Link href="/projects">Projects</Link>
+  <Link href="/contact">Contact</Link>
   <Link href="/#about">About</Link>
   <Link href="/#connect">Connect</Link>
   <Link href="/admin" className="adminlink">Studio ↗</Link>
