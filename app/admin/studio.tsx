@@ -21,7 +21,27 @@ type Post = {
   cover_url: string | null;
   published: boolean;
   updated_at: string;
+  scheduled_at: string | null;
 };
+
+type PostRevision = {
+  id: string; post_id: string; saved_at: string;
+  title: string; slug: string; excerpt: string; content: string;
+  category: string; tags: string[]; featured: boolean;
+  cover_url: string | null; published: boolean; scheduled_at: string | null;
+};
+
+// V6.3 PART 2: all entered scheduling times are explicitly in Asia/Kolkata (UTC+05:30).
+function asIstInput(value: string | null): string {
+  if (!value) return '';
+  const n = new Date(value).getTime();
+  return Number.isFinite(n) ? new Date(n + 330 * 60000).toISOString().slice(0, 16) : '';
+}
+function statusOf(post: Post): string {
+  if (!post.published) return 'DRAFT';
+  if (post.scheduled_at && new Date(post.scheduled_at).getTime() > Date.now()) return 'SCHEDULED';
+  return 'PUBLISHED';
+}
 
 type Panel = 'articles' | 'pages' | 'socials';
 
@@ -81,6 +101,10 @@ export default function Studio({
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const [livePreview, setLivePreview] = useState(true);
   const [draftStatus, setDraftStatus] = useState('');
+  const [scheduleLocal, setScheduleLocal] = useState('');
+  const [revisions, setRevisions] = useState<PostRevision[]>([]);
+  const [revisionsBusy, setRevisionsBusy] = useState(false);
+  const [showRevisions, setShowRevisions] = useState(false);
 
   useEffect(() => {
     if (editing === null) return;
@@ -159,6 +183,10 @@ export default function Studio({
         }
       : { ...blank };
     setEditing(id);
+    setScheduleLocal(asIstInput(post?.scheduled_at ?? null));
+    setRevisions([]);
+    setShowRevisions(false);
+    if (post) void loadRevisions(post.id);
     setPanel('articles');
     setDraftStatus('');
     setForm(recoverLocalDraft(id, original));
@@ -183,14 +211,54 @@ export default function Studio({
     }));
   }
 
-  async function save(publish = form.published) {
+  async function loadRevisions(postId: string) {
+    setRevisionsBusy(true);
+    const { data, error } = await db.from('post_revisions').select('*')
+      .eq('post_id', postId).order('saved_at', { ascending: false }).limit(50);
+    setRevisionsBusy(false);
+    if (error) { setMessage(`Could not load revisions: ${error.message}`); return; }
+    setRevisions((data ?? []) as PostRevision[]);
+  }
+
+  function restoreRevision(revision: PostRevision) {
+    if (!window.confirm(`Load this version from ${new Date(revision.saved_at).toLocaleString()} into the editor?\n\nThis does not change your live article until you save.`)) return;
+    setForm({
+      title: revision.title, slug: revision.slug, excerpt: revision.excerpt,
+      content: revision.content, category: revision.category,
+      tags: (revision.tags || []).join(', '), featured: revision.featured,
+      cover_url: revision.cover_url || '', published: false,
+    });
+    setScheduleLocal('');
+    setPreview(false);
+    setMessage('Earlier version loaded. Click Save draft to preserve it, or Publish to make it live.');
+    setShowRevisions(false);
+  }
+
+  // mode: draft (private), now (public immediately), scheduled (private until chosen time).
+  async function save(mode: 'draft' | 'now' | 'scheduled' = 'draft') {
     setBusy(true);
     setMessage('');
+    let scheduledAt: string | null = null;
+    if (mode === 'scheduled') {
+      if (!scheduleLocal) {
+        setMessage('Select a future date and time (IST) before scheduling.');
+        setBusy(false);
+        return;
+      }
+      const candidate = new Date(`${scheduleLocal}:00+05:30`);
+      if (!Number.isFinite(candidate.getTime()) || candidate.getTime() <= Date.now() + 60_000) {
+        setMessage('Choose an IST time at least one minute in the future.');
+        setBusy(false);
+        return;
+      }
+      scheduledAt = candidate.toISOString();
+    }
     const payload = {
       ...form,
+      scheduled_at: scheduledAt,
       tags: [...new Set(form.tags.split(',').map(tag => tag.trim()).filter(Boolean))].slice(0, 15),
       featured: form.featured,
-      published: publish,
+      published: mode !== 'draft',
       cover_url: form.cover_url || null,
       slug: form.slug.trim().toLowerCase(),
     };
@@ -209,6 +277,7 @@ export default function Studio({
       return;
     }
     resetLocalDraft(editing!);
+    setRevisions([]);
     setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);
     setEditing(null);
     router.refresh();
@@ -516,7 +585,9 @@ export default function Studio({
               {posts.map((post) => (
                 <div className="studio-item" key={post.id}>
                   <div>
-                    <span className="eyebrow">{post.published ? '● PUBLISHED' : '○ DRAFT'} · {post.category}{post.featured ? ' · ★ FEATURED' : ''}</span>
+                    <span className="eyebrow">{statusOf(post)} · {post.category}{post.featured ? ' · ★ FEATURED' : ''}</span>
+                    {post.scheduled_at && post.published && new Date(post.scheduled_at).getTime() > Date.now() &&
+                      <p className="muted">Goes live {new Date(post.scheduled_at).toLocaleString('en-IN', {timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST</p>}
                     <h3>{post.title}</h3>
                     <p>/blog/{post.slug}</p>
                   </div>
@@ -541,12 +612,33 @@ export default function Studio({
             <button type="button" className="secondary" onClick={() => setEditing(null)}>← Articles</button>
             <div>
               <button type="button" className="secondary" onClick={() => setPreview((old) => !old)}>{preview ? 'Edit' : 'Preview'}</button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => save(false)}>Save draft</button>
-              <button type="button" className="button" disabled={busy} onClick={() => save(true)}>{busy ? 'Saving…' : 'Publish ↗'}</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => save('draft')}>Save draft</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => save('scheduled')}>Schedule</button>
+              <button type="button" className="button" disabled={busy} onClick={() => save('now')}>{busy ? 'Saving…' : 'Publish now ↗'}</button>
             </div>
           </div>
           {message && <p role="alert" className="error">{message}</p>}
-           <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>
+          <div className="schedule-options" style={{padding:'14px 0',display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+            <label htmlFor="scheduled-ist">Schedule release (IST):</label>
+            <input id="scheduled-ist" type="datetime-local" value={scheduleLocal}
+              onChange={(event) => setScheduleLocal(event.target.value)} />
+            <span className="muted">Save draft keeps private · Schedule waits until selected time · Publish now goes live immediately</span>
+          </div>
+          {editing !== 'new' && <section style={{paddingBottom:12}}>
+            <button type="button" className="secondary" onClick={() => setShowRevisions(value => !value)}>
+              {showRevisions ? 'Hide revision history' : 'Revision history'} ({revisions.length})
+            </button>
+            {showRevisions && <div className="settings-panel" style={{marginTop:12,padding:16}}>
+              <h3>Earlier saved versions</h3>
+              {revisionsBusy && <p>Loading revisions…</p>}
+              {!revisionsBusy && revisions.length === 0 && <p>No earlier versions yet. Your next update creates the first revision.</p>}
+              {revisions.map(revision => <div key={revision.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'10px 0',borderBottom:'1px solid var(--line)'}}>
+                <div><strong>{revision.title}</strong><p className="muted">{new Date(revision.saved_at).toLocaleString('en-IN', {timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST</p></div>
+                <button type="button" className="secondary" onClick={() => restoreRevision(revision)}>Load into editor</button>
+              </div>)}
+            </div>}
+          </section>}
+          <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>
           {preview ? (
             <article className="prose">
               <h1>{form.title}</h1>

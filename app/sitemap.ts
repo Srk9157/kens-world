@@ -10,7 +10,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { data: posts, error } = await db
     .from('posts')
     .select('slug, updated_at')
-    .eq('published', true);
+    .eq('published', true)
+    .or(`scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`); // V6.3 PART 2
 
   if (error) {
     throw new Error('Unable to generate blog sitemap');
