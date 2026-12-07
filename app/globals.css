@@ -62,3 +62,10 @@ input:not([type=file]),textarea{border-radius:8px;color:var(--ink)}.editor-field
 .journal-tag-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
 .journal-tag-list span{padding:5px 9px;border:1px solid var(--line);border-radius:12px;font-size:11px;color:var(--muted)}
 @media(max-width:700px){.journal-filters label{flex:1;min-width:125px}}
+
+/* V6.2 Contact: allow the important navigation links on phones. */
+@media (max-width: 700px) {
+  .top { height: auto; min-height: 70px; flex-wrap: wrap; gap: 12px; padding-top: 12px; padding-bottom: 12px; }
+  .top nav { width: 100%; display: flex; flex-wrap: wrap; gap: 11px; padding-bottom: 5px; }
+  .top nav a:nth-child(2), .top nav a:nth-child(3) { display: inline-flex; }
+}
