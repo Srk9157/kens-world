@@ -102,6 +102,18 @@ s=s[:start]+"""  function edit(post?: Post) {
 """+s[end:]
 s=replace_once(s,"    setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);\n    setEditing(null);", "    resetLocalDraft(editing!);\n    setPosts((old) => [result.data, ...old.filter((item) => item.id !== result.data.id)]);\n    setEditing(null);",'save draft success')
 s=replace_once(s,"  function insertMarkdown(before: string, after = '') {\n    setForm((old) => ({ ...old, content: `${old.content}\\n${before}Your text${after}\\n` }));\n  }", "  function insertMarkdown(before: string, after = '') {\n    applyFormat(before, after);\n  }",'markdown helper')
+
+s=replace_once(s,'           {message && <p role="alert" className="error">{message}</p>}', '           {message && <p role="alert" className="error">{message}</p>}', 'message display') if False else s
+s=replace_once(s,'          {message && <p role="alert" className="error">{message}</p>}\n          {preview ? (', '          {message && <p role="alert" className="error">{message}</p>}\n           <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>\n          {preview ? (', 'editor status')
+s=replace_once(s,"                <button type=\"button\" className=\"secondary\" onClick={() => insertMarkdown('- ')}>+ List</button>", """                <button type="button" className="secondary" onClick={() => insertMarkdown('- ')}>+ List</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('*','*')}>+ Italic</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('[','](https://example.com)','Link text')}>+ Link</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('`','`','code')}>+ Code</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('- [ ] ','','Task')}>+ Checklist</button>
+                <button type="button" className="secondary" onClick={() => applyFormat('| Column 1 | Column 2 |\\n| --- | --- |\\n| Value 1 | Value 2 |\\n','','')}>+ Table</button>""",'new format buttons')
+s=replace_once(s,"                <textarea className=\"body-editor\" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />", """                <textarea ref={editorRef} className="body-editor" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />""", 'editor textarea')
+s=replace_once(s,'              <p className="muted">Use “Insert image” to upload a photo into your article; move its Markdown line to the desired position.</p>', """              <p className="muted">Highlight some text before clicking a formatting button. Use “Insert image” to upload a photo into your article.</p>
+
 s=replace_once(s,'            {message && <p role="alert" className="error">{message}</p>}', '            {message && <p role="alert" className="error">{message}</p>}', 'message display') if False else s
 s=replace_once(s,'           {message && <p role="alert" className="error">{message}</p>}\n           {preview ? (', '           {message && <p role="alert" className="error">{message}</p>}\n           <p className="draft-status" role="status">{draftStatus || "Changes are not published until you click Publish."} · Browser autosave is not an online backup.</p>\n           {preview ? (', 'editor status')
 s=replace_once(s,"                 <button type=\"button\" className=\"secondary\" onClick={() => insertMarkdown('- ')}>+ List</button>", """                 <button type="button" className="secondary" onClick={() => insertMarkdown('- ')}>+ List</button>
@@ -112,6 +124,7 @@ s=replace_once(s,"                 <button type=\"button\" className=\"secondary
                  <button type="button" className="secondary" onClick={() => applyFormat('| Column 1 | Column 2 |\\n| --- | --- |\\n| Value 1 | Value 2 |\\n','','')}>+ Table</button>""",'new format buttons')
 s=replace_once(s,"                 <textarea className=\"body-editor\" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />", """                 <textarea ref={editorRef} className="body-editor" value={form.content} onChange={(event) => field('content', event.target.value)} placeholder={'# Your first heading\\n\\nStart writing your story...'} rows={20} />""", 'editor textarea')
 s=replace_once(s,'               <p className="muted">Use “Insert image” to upload a photo into your article; move its Markdown line to the desired position.</p>', """               <p className="muted">Highlight some text before clicking a formatting button. Use “Insert image” to upload a photo into your article.</p>
+
                <label className="live-preview-switch">
                  <input type="checkbox" checked={livePreview} onChange={(event) => setLivePreview(event.target.checked)} />
                  Live formatted preview
