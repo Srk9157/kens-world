@@ -4,6 +4,7 @@ import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { serverDb } from '@/lib/supabase';
+import BlogDiscussion from '@/app/components/blog-discussion'; // V6.4 DISCUSSIONS
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +78,7 @@ export default async function Article({ params }: ArticleProps) {
       <div className="prose">
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{post.content}</ReactMarkdown>
       </div>
+      <BlogDiscussion postId={post.id} siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ''} />
       <div className="article-end">
         <span>✳</span>
         <p>Thanks for reading.</p>

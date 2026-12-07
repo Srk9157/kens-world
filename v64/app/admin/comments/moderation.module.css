@@ -1,0 +1,6 @@
+.main{max-width:1000px;margin:45px auto;padding:20px;color:var(--ink)}
+.main h1{font-size:clamp(28px,4vw,44px);margin:18px 0}.main>p{color:var(--muted)}
+.item{padding:20px;margin:18px 0;border:1px solid var(--line);border-radius:12px}
+.item p{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;line-height:1.65}
+.meta{color:var(--muted);font-size:13px}.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions button{padding:10px 16px;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
