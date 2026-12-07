@@ -115,6 +115,7 @@ export default async function AdminDashboard() {
           <Link href="/admin">Writing Studio ↗</Link>
           <Link href="/admin/comments">Moderation ↗</Link>
           <Link href="/admin/messages">Inbox ↗</Link>
+          <Link href="/admin/traffic">Visitor Analytics ↗</Link>
         </div>
       </div>
 
