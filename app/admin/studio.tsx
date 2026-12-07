@@ -493,6 +493,7 @@ export default function Studio({
           <div className="studio-bar">
             <p>{posts.length} articles · {posts.filter((post) => post.published).length} published</p>
             <div className="studio-tabs" aria-label="Writing Studio sections">
+              <a href="/admin/dashboard" className="button">Dashboard ↗</a>
               <button type="button" className="secondary" aria-current={panel === 'articles' ? 'page' : undefined} onClick={() => choosePanel('articles')}>Articles</button>
               <button type="button" className="secondary" aria-current={panel === 'pages' ? 'page' : undefined} onClick={() => choosePanel('pages')}>✎ Journal &amp; About</button>
               <button type="button" className="secondary" aria-current={panel === 'socials' ? 'page' : undefined} onClick={() => choosePanel('socials')}>⚙ Social links</button>
