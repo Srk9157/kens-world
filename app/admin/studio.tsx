@@ -16,6 +16,8 @@ type Post = {
   excerpt: string;
   content: string;
   category: string;
+  tags: string[];
+  featured: boolean;
   cover_url: string | null;
   published: boolean;
   updated_at: string;
@@ -29,6 +31,8 @@ const blank = {
   excerpt: '',
   content: '',
   category: 'Ideas',
+  tags: '',
+  featured: false,
   cover_url: '',
   published: false,
 };
@@ -91,6 +95,8 @@ export default function Studio({
             excerpt: post.excerpt,
             content: post.content,
             category: post.category,
+            tags: (post.tags ?? []).join(', '),
+            featured: Boolean(post.featured),
             cover_url: post.cover_url || '',
             published: post.published,
           }
@@ -122,6 +128,8 @@ export default function Studio({
     setMessage('');
     const payload = {
       ...form,
+      tags: [...new Set(form.tags.split(',').map(tag => tag.trim()).filter(Boolean))].slice(0, 15),
+      featured: form.featured,
       published: publish,
       cover_url: form.cover_url || null,
       slug: form.slug.trim().toLowerCase(),
@@ -443,7 +451,7 @@ export default function Studio({
               {posts.map((post) => (
                 <div className="studio-item" key={post.id}>
                   <div>
-                    <span className="eyebrow">{post.published ? '● PUBLISHED' : '○ DRAFT'} · {post.category}</span>
+                    <span className="eyebrow">{post.published ? '● PUBLISHED' : '○ DRAFT'} · {post.category}{post.featured ? ' · ★ FEATURED' : ''}</span>
                     <h3>{post.title}</h3>
                     <p>/blog/{post.slug}</p>
                   </div>
@@ -484,7 +492,12 @@ export default function Studio({
               <label>ARTICLE TITLE<input value={form.title} onChange={(event) => field('title', event.target.value)} placeholder="Give your story a title" /></label>
               <label>URL SLUG<input value={form.slug} onChange={(event) => field('slug', event.target.value)} placeholder="my-story" /></label>
               <label>SHORT DESCRIPTION<textarea rows={2} value={form.excerpt} onChange={(event) => field('excerpt', event.target.value)} placeholder="A short introduction for the homepage" /></label>
-              <label>CATEGORY<input value={form.category} onChange={(event) => field('category', event.target.value)} /></label>
+              <label>CATEGORY<input value={form.category} onChange={(event) => field('category', event.target.value)} placeholder="e.g. Technology" /></label>
+              <label>TAGS (SEPARATE WITH COMMAS)<input value={form.tags} onChange={(event) => field('tags', event.target.value)} placeholder="e.g. Space, Rust, Research" /></label>
+              <label style={{display:'flex', alignItems:'center', gap:12, fontSize:12, letterSpacing:0}}>
+                <input type="checkbox" style={{width:18,height:18}} checked={form.featured} onChange={(event) => field('featured', event.target.checked)} />
+                Feature this article prominently on the homepage
+              </label>
               <label>
                 COVER IMAGE <span className="muted">(max 5 MB)</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) upload(file, false); event.target.value = ''; }} />
