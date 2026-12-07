@@ -30,13 +30,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <header className="top">
           <Link href="/" className="logo">KEN'S<span className="accent">-</span>WORLD<span className="accent">.</span></Link>
-          <nav>
-            <Link href="/">Journal</Link>
-            <Link href="/#about">About</Link>
-            <Link href="/#connect">Connect</Link>
-            <Link href="/admin" className="adminlink">Studio ↗</Link>
-            <ThemeToggle />
+
+<nav>
+  <Link href="/">Journal</Link>
+  <Link href="/projects">Projects</Link>
+  <Link href="/#about">About</Link>
+  <Link href="/#connect">Connect</Link>
+  <Link href="/admin" className="adminlink">Studio ↗</Link>
+  <ThemeToggle />
 </nav>
+
         </header>
         {children}
         <footer id="connect">
