@@ -18,6 +18,7 @@ async function getArticle(slug: string) {
     .select('*')
     .eq('slug', slug)
     .eq('published', true)
+    .or(`scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`) // V6.3 PART 2
     .maybeSingle();
   return data;
 }
