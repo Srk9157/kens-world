@@ -34,17 +34,20 @@ export default function Image() {
           KEN'S-WORLD.
         </div>
 
-        <div
-          style={{
-            fontSize: 76,
-            fontWeight: 700,
-            lineHeight: 1.1,
-          }}
-        >
-          Ideas without
-          <br />
-          boundaries.
-        </div>
+       
+<div
+  style={{
+    display: 'flex',
+    flexDirection: 'column',
+    fontSize: 76,
+    fontWeight: 700,
+    lineHeight: 1.1,
+  }}
+>
+  <span>Ideas without</span>
+  <span>boundaries.</span>
+</div>
+
 
         <div
           style={{
